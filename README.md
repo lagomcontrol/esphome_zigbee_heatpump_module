@@ -1,4 +1,4 @@
-# Zigbee Heat Pump ESPHome Module ( Compatible with Mitsubishi Electric CN105 )
+# Zigbee Heat Pump ESPHome Module (CN105)
 
 <b>WARNING: This firmware and its associated module are not endorsed or approved by Mitsubishi Electric. Using them may void any warranties you have with Mitsubishi Electric.
 NOTE: To use the official Mitsubishi Electric app you must use the factory Wi-Fi interface. This module is for local smart home control over Zigbee only and is not intended to provide OEM functionality.</b>
@@ -8,7 +8,7 @@ ESPHome firmware for a Zigbee heat pump module that plugs into the CN105 port of
 The module joins your Zigbee network as a standard thermostat, so it's built to work in **stock Zigbee2MQTT and ZHA** with no external converters, quirks or YAML to edit. It's one generic image for every unit, with no Wi-Fi, passwords or per-site config.
 
 This module can be bought Plug & Play from here:
-[PRODUCT LINK]
+https://lagomcontrol.com.au/product/zigbee-heat-pump-module/
 
 ## Overview
 
@@ -46,6 +46,10 @@ This project provides a complete ESPHome based Zigbee module for Mitsubishi Elec
   - Fan Speed (auto, quiet, low, medium, middle, high)
   - Dry Mode and Fan Only Mode switches
 
+## Optional extras
+
+Everything works in stock Zigbee2MQTT and ZHA. Out of the box, dry, fan only, fan speed and swing show up as separate switches and numbers. To put them on the climate card itself, add the optional Zigbee2MQTT converter or ZHA quirk in [`integrations/`](integrations/). We're submitting the Zigbee2MQTT definition upstream, so a future Zigbee2MQTT release won't need the converter.
+
 ## Flashing
 
 Download the factory image from [Releases](../../releases) and flash it at offset `0x0`:
@@ -76,6 +80,8 @@ The device appears as manufacturer `Lagom Control`, model `LC-HP-ZB1`.
 ## Tested With
   - Zigbee2MQTT 2.14 (stock, no external converter): pairs, interviews and configures with every entity named
   - Real heat pump: all modes, setpoints, fan speeds, vanes and swing, IR remote changes and live power / temperature readings
+  - Optional Zigbee2MQTT converter: tested on a real heat pump with firmware 1.0.7
+  - Optional ZHA quirk: validated against zha 2.5.1, not yet tested on a live setup
 
 ## Known Issues
   - Compressor Frequency currently reports 0
