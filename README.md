@@ -24,7 +24,8 @@ This project provides a complete ESPHome based Zigbee module for Mitsubishi Elec
 
 ## Hardware
   - ESP32-H2 Super Mini (esp32-h2-devkitm-1, 4 MB)
-  - Custom adaptor PCB with a CN105 connector
+  - Custom adaptor PCB
+  - CN105 cable: 5-core cable with a JST PA 5-pin plug (PAP-05V-S) for the heat pump's CN105 port and a 5-pin JST plug for the adaptor PCB
 
 ## Features
 - ### Climate (Endpoint 1, Thermostat + Fan Control)
