@@ -1,11 +1,11 @@
 # Optional extras: Zigbee2MQTT converter and ZHA quirk
 
-**You don't need these.** The module looks like a standard Zigbee thermostat, so stock Zigbee2MQTT and ZHA build a
-working climate entity, sensors, numbers and switches with no extra files. Out of the box, dry, fan only, fan speed
-and swing show up as separate switches and numbers.
+These files are optional. The module pairs as a standard Zigbee thermostat, so stock Zigbee2MQTT and ZHA build the
+climate entity, sensors, numbers and switches on their own. Out of the box, dry, fan only, fan speed and swing show
+up as separate switches and numbers.
 
-These files put those controls on the climate card itself. We're submitting the Zigbee2MQTT definition upstream, so
-once it's accepted a future Zigbee2MQTT release will include it and you won't need the converter.
+The extras move those controls onto the climate card itself. We're submitting the Zigbee2MQTT definition upstream, so
+once it's accepted a future Zigbee2MQTT release will include it and this converter becomes unnecessary.
 
 ## Zigbee2MQTT (2.x)
 
@@ -15,15 +15,15 @@ once it's accepted a future Zigbee2MQTT release will include it and you won't ne
    advanced:
      enable_external_js: true
    ```
-3. Restart Zigbee2MQTT. If the module was paired before you added the converter, run **Reconfigure** on it, or
+3. Restart Zigbee2MQTT. If the module was paired before you added the converter, run Reconfigure on it, or
    remove it and pair it again.
 
 What changes:
-- **Climate card:** off, heat, cool, auto, dry and fan only, with one target temperature (16 to 31 °C, 0.5 steps)
+- Climate card: off, heat, cool, auto, dry and fan only, with one target temperature (16 to 31 °C, 0.5 steps)
   picked by mode. Fan modes auto, quiet, low, medium, middle and high. Swing off, vertical, horizontal and both.
-- **Vanes:** vertical and horizontal vane positions as named dropdowns instead of numbers.
-- **Sensors:** compressor frequency, outdoor temperature, input power, energy, runtime and the i-See sensor.
-- **Room temperature:** a writable value fed to the unit (0 = use the unit's own sensor). Resend it at least every
+- Vanes: vertical and horizontal vane positions as named dropdowns instead of numbers.
+- Sensors: compressor frequency, outdoor temperature, input power, energy, runtime and the i-See sensor.
+- Room temperature: a writable value fed to the unit (0 = use the unit's own sensor). Resend it at least every
   30 minutes, or the unit falls back to its own sensor.
 
 Needs firmware 1.0.6 or newer. Tested on a real heat pump with firmware 1.0.7.
@@ -39,8 +39,7 @@ Needs firmware 1.0.6 or newer. Tested on a real heat pump with firmware 1.0.7.
 3. Restart Home Assistant, then reconfigure the device, or remove it and pair it again.
 
 What changes:
-- **Climate:** adds fan only and dry to the climate entity's modes. Without the quirk, ZHA offers off, heat_cool,
-  cool and heat.
+- Climate: adds fan only and dry to the climate entity's modes. Stock ZHA offers off, heat_cool, cool and heat.
 - Sensors and numbers are unchanged. ZHA already builds them from the names, units and ranges the firmware
   publishes.
 
