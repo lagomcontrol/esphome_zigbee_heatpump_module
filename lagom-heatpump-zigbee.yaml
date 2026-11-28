@@ -1,0 +1,282 @@
+# Lagom Control heat pump module, Zigbee edition (ESP32-H2)
+# CN105 -> Mitsubishi heat pump, exposed as a native Zigbee thermostat.
+#
+# Generic image: nothing per-site in here. Flash it, plug it into the unit,
+# put ZHA / Z2M into "permit join" and it pairs itself (it searches every 30 s
+# until it finds an open network). To re-pair, hold BOOT for 5 s: it leaves the
+# network, wipes Zigbee state, reboots and starts searching again.
+
+substitutions:
+  name: lagom-heatpump
+  friendly_name: Heat Pump
+  # CN105 UART pins on the carrier. ESP32-H2 Super Mini silkscreen TX/RX = GPIO24/GPIO23.
+  hp_tx_pin: GPIO24
+  hp_rx_pin: GPIO23
+  boot_button_pin: GPIO9
+  min_temp: "16"
+  max_temp: "31"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  project:
+    name: lagomcontrol.heatpump_zigbee
+    version: "1.0.7"
+  min_version: 2026.11.0
+
+esp32:
+  variant: esp32h2
+  board: esp32-h2-devkitm-1
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+external_components:
+  # Patched copy of ESPHome 2026.11.1 `zigbee` (adds Thermostat + Fan Control clusters)
+  # and the climate -> Zigbee thermostat bridge.
+  - source:
+      type: local
+      path: components
+    components: [zigbee, zigbee_thermostat]
+  - source: github://echavet/MitsubishiCN105ESPHome@57b2e171db20841ed655c3e419381c216b69fb9a
+    components: [cn105]
+
+# Logs go out the native USB port, so UART0 (GPIO23/24) is free for CN105.
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  level: DEBUG
+  logs:
+    zigbee: DEBUG
+    zigbee.attribute: INFO
+    zigbee_thermostat: DEBUG
+    CN105_CONN: INFO
+    FSM: INFO
+    REMOTE_TEMP: INFO
+    EVT_SETS: INFO
+    FUNCTIONS: INFO
+    number: INFO
+    binary_sensor: INFO
+    select: INFO
+    CN105Climate: WARN
+    CN105: INFO
+    climate: WARN
+    sensor: WARN
+    chkSum: INFO
+    WRITE: WARN
+    READ: WARN
+    Header: INFO
+    Decoder: INFO
+
+uart:
+  id: HP_UART
+  baud_rate: 2400
+  tx_pin: ${hp_tx_pin}
+  rx_pin: ${hp_rx_pin}
+
+zigbee:
+  id: zb
+  router: true            # mains powered, so extend the mesh
+  manufacturer: "Lagom Control"
+  model: "LC-HP-ZB1"
+  version: 1
+  on_join:
+    then:
+      - logger.log: "Zigbee: joined network"
+      - zigbee.report: zb
+
+climate:
+  - platform: cn105
+    id: hp
+    name: "${friendly_name}"
+    icon: mdi:heat-pump
+    visual:
+      min_temperature: ${min_temp}
+      max_temperature: ${max_temp}
+      temperature_step:
+        target_temperature: 1
+        current_temperature: 0.5
+    remote_temperature_timeout: 30min
+    update_interval: 2s
+    debounce_delay: 100ms
+    # Zigbee endpoints are pinned: the Z2M converter and ZHA quirk refer to them by number.
+    compressor_frequency_sensor:
+      name: Compressor Frequency
+      endpoint: 2
+    outside_air_temperature_sensor:
+      name: Outside Air Temp
+      endpoint: 3
+    vertical_vane_select:
+      id: vane_v
+      name: Vertical Vane
+      internal: true
+    horizontal_vane_select:
+      id: vane_h
+      name: Horizontal Vane
+      internal: true
+    isee_sensor:
+      name: ISEE Sensor
+      endpoint: 7
+    input_power_sensor:
+      name: Input Power
+      endpoint: 4
+    kwh_sensor:
+      name: Energy Usage
+      endpoint: 5
+    runtime_hours_sensor:
+      name: Runtime Hours
+      endpoint: 6
+
+zigbee_thermostat:
+  id: zb_thermo
+  climate_id: hp
+  endpoint: 1
+  min_setpoint: ${min_temp}
+  max_setpoint: ${max_temp}
+
+number:
+  # Write a room temperature from HA (e.g. a better-placed sensor). 0 = use the unit's own sensor.
+  # Falls back to the internal sensor after remote_temperature_timeout with no update.
+  - platform: template
+    name: Remote Temperature
+    id: remote_temp
+    min_value: 0
+    max_value: 40
+    step: 0.5
+    optimistic: true
+    initial_value: 0
+    unit_of_measurement: "°C"
+    endpoint: 8
+    set_action:
+      - lambda: |-
+          id(hp).set_remote_temperature(x);
+
+  # Exact fan setting (the climate's ZCL fan modes only have low / medium / high / auto):
+  # 0 auto, 1 quiet, 2 low, 3 medium, 4 middle, 5 high
+  - platform: template
+    name: Fan Speed
+    id: fan_speed_num
+    min_value: 0
+    max_value: 5
+    step: 1
+    endpoint: 12
+    update_interval: 5s
+    lambda: |-
+      if (!id(hp).fan_mode.has_value()) return NAN;
+      switch (*id(hp).fan_mode) {
+        case climate::CLIMATE_FAN_QUIET: return 1;
+        case climate::CLIMATE_FAN_LOW: return 2;
+        case climate::CLIMATE_FAN_MEDIUM: return 3;
+        case climate::CLIMATE_FAN_MIDDLE: return 4;
+        case climate::CLIMATE_FAN_HIGH: return 5;
+        default: return 0;
+      }
+    set_action:
+      - lambda: |-
+          static const climate::ClimateFanMode modes[] = {
+              climate::CLIMATE_FAN_AUTO, climate::CLIMATE_FAN_QUIET, climate::CLIMATE_FAN_LOW,
+              climate::CLIMATE_FAN_MEDIUM, climate::CLIMATE_FAN_MIDDLE, climate::CLIMATE_FAN_HIGH};
+          int i = (int) x;
+          if (i < 0 || i > 5) return;
+          auto call = id(hp).make_call();
+          call.set_fan_mode(modes[i]);
+          call.perform();
+
+  # 0 off, 1 vertical, 2 horizontal, 3 both
+  - platform: template
+    name: Swing Mode
+    id: swing_num
+    min_value: 0
+    max_value: 3
+    step: 1
+    endpoint: 10
+    update_interval: 5s
+    lambda: |-
+      switch (id(hp).swing_mode) {
+        case climate::CLIMATE_SWING_VERTICAL: return 1;
+        case climate::CLIMATE_SWING_HORIZONTAL: return 2;
+        case climate::CLIMATE_SWING_BOTH: return 3;
+        default: return 0;
+      }
+    set_action:
+      - lambda: |-
+          static const climate::ClimateSwingMode modes[] = {
+              climate::CLIMATE_SWING_OFF, climate::CLIMATE_SWING_VERTICAL,
+              climate::CLIMATE_SWING_HORIZONTAL, climate::CLIMATE_SWING_BOTH};
+          int i = (int) x;
+          if (i < 0 || i > 3) return;
+          auto call = id(hp).make_call();
+          call.set_swing_mode(modes[i]);
+          call.perform();
+
+  # 0 far left, 1 left, 2 centre, 3 right, 4 far right, 5 split, 6 swing, 7 airflow control
+  - platform: template
+    name: Horizontal Vane
+    id: vane_h_num
+    min_value: 0
+    max_value: 7
+    step: 1
+    endpoint: 11
+    update_interval: 5s
+    lambda: |-
+      auto idx = id(vane_h).active_index();
+      return idx.has_value() ? (float) *idx : NAN;
+    set_action:
+      - lambda: |-
+          auto call = id(vane_h).make_call();
+          call.set_index((size_t) x);
+          call.perform();
+
+  # 0 = auto, 1-5 = fixed positions (top to bottom), 6 = swing
+  - platform: template
+    name: Vane Position
+    id: vane_num
+    min_value: 0
+    max_value: 6
+    step: 1
+    endpoint: 9
+    update_interval: 5s
+    lambda: |-
+      auto idx = id(vane_v).active_index();
+      return idx.has_value() ? (float) *idx : NAN;
+    set_action:
+      - lambda: |-
+          auto call = id(vane_v).make_call();
+          call.set_index((size_t) x);
+          call.perform();
+
+switch:
+  # Stock Zigbee UIs only offer off / heat / cool / auto on the climate card, so dry and fan-only
+  # are also plain switches. Off turns the unit off.
+  - platform: template
+    name: Dry Mode
+    id: dry_sw
+    endpoint: 13
+    lambda: 'return id(hp).mode == climate::CLIMATE_MODE_DRY;'
+    turn_on_action:
+      - lambda: 'id(zb_thermo).set_mode(climate::CLIMATE_MODE_DRY);'
+    turn_off_action:
+      - lambda: 'if (id(hp).mode == climate::CLIMATE_MODE_DRY) id(zb_thermo).set_mode(climate::CLIMATE_MODE_OFF);'
+  - platform: template
+    name: Fan Only Mode
+    id: fan_only_sw
+    endpoint: 14
+    lambda: 'return id(hp).mode == climate::CLIMATE_MODE_FAN_ONLY;'
+    turn_on_action:
+      - lambda: 'id(zb_thermo).set_mode(climate::CLIMATE_MODE_FAN_ONLY);'
+    turn_off_action:
+      - lambda: 'if (id(hp).mode == climate::CLIMATE_MODE_FAN_ONLY) id(zb_thermo).set_mode(climate::CLIMATE_MODE_OFF);'
+
+binary_sensor:
+  - platform: gpio
+    id: boot_btn
+    internal: true
+    pin:
+      number: ${boot_button_pin}
+      inverted: true
+      mode: INPUT_PULLUP
+    on_multi_click:
+      - timing:
+          - ON for at least 5s
+        then:
+          - logger.log: "BOOT held 5s: Zigbee factory reset"
+          - zigbee.factory_reset: zb

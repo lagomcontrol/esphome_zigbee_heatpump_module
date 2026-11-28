@@ -1,0 +1,129 @@
+# Zigbee Heat Pump ESPHome Module ( Compatible with Mitsubishi Electric CN105 )
+
+<b>WARNING: This firmware and its associated module are not endorsed or approved by Mitsubishi Electric. Using them may void any warranties you have with Mitsubishi Electric.
+NOTE: To use the official Mitsubishi Electric app you must use the factory Wi-Fi interface. This module is for local smart home control over Zigbee only and is not intended to provide OEM functionality.</b>
+
+ESPHome firmware for a Zigbee heat pump module that plugs into the CN105 port of Mitsubishi Electric indoor units. It's a local, cloud-free alternative to the official Wi-Fi interface (MAC-578IF2-E) and fits the same holder in the indoor unit.
+
+The module joins your Zigbee network as a standard thermostat, so it's built to work in **stock Zigbee2MQTT and ZHA** with no external converters, quirks or YAML to edit. It's one generic image for every unit, with no Wi-Fi, passwords or per-site config.
+
+This module can be bought Plug & Play from here:
+[PRODUCT LINK]
+
+## Overview
+
+This project provides a complete ESPHome based Zigbee module for Mitsubishi Electric heat pumps with a CN105 port:
+  - Native Zigbee thermostat: off / heat / cool / auto, heating and cooling setpoints, running state
+  - Fan modes on the standard climate card, plus an exact fan speed control
+  - Dry and Fan Only modes
+  - Vane, swing and horizontal vane control
+  - Live power, energy, outdoor temperature, compressor frequency and runtime
+  - Remote room temperature input, so a better-placed sensor can drive the unit
+  - Full bidirectional sync: changes from the IR remote report straight back to your smart home
+  - Joins as a Zigbee router (mains powered), so it strengthens your mesh
+
+## Hardware
+  - ESP32-H2 Super Mini (esp32-h2-devkitm-1, 4 MB)
+  - Custom adaptor PCB with a CN105 connector
+
+## Features
+- ### Climate (Endpoint 1, Thermostat + Fan Control)
+  - Modes: off, heat, cool, auto
+  - Separate heating and cooling setpoints (16–31 °C)
+  - Running state
+  - Fan: low / medium / high / auto
+- ### Sensors
+  - Compressor Frequency (Hz)
+  - Outside Air Temperature (°C)
+  - Input Power (W)
+  - Energy Usage (kWh)
+  - Runtime Hours
+  - i-See Sensor
+- ### Controls
+  - Remote Temperature (0–40 °C, 0 = use the unit's own sensor)
+  - Vertical Vane Position, Swing Mode, Horizontal Vane
+  - Fan Speed (auto, quiet, low, medium, middle, high)
+  - Dry Mode and Fan Only Mode switches
+
+## Flashing
+
+Download the factory image from [Releases](../../releases) and flash it at offset `0x0`:
+
+```bash
+esptool --chip esp32h2 -p /dev/ttyACM0 -b 921600 write-flash --erase-all 0x0 heatpump_zigbee_factory_1.0.7.bin
+```
+
+`--erase-all` wipes any previous Zigbee network keys, so the module pairs fresh.
+
+To build it yourself, use ESPHome 2026.11.1 or newer:
+
+```bash
+esphome compile lagom-heatpump-zigbee.yaml
+```
+
+The patched components in `components/` are loaded locally by the YAML. The CN105 component is pulled from GitHub at a pinned commit.
+
+## Pairing
+
+1. Open permit join in Zigbee2MQTT or ZHA.
+2. Plug the module into the heat pump. A factory-new module searches for an open network every 30 seconds until it joins.
+
+To re-pair, hold **BOOT for 5 seconds**. It leaves the network, clears its Zigbee settings and starts searching again. On the cased module, use a paperclip in the small hole on the front face.
+
+The device appears as manufacturer `Lagom Control`, model `LC-HP-ZB1`.
+
+## Tested With
+  - Zigbee2MQTT 2.14 (stock, no external converter): pairs, interviews and configures with every entity named
+  - Real heat pump: all modes, setpoints, fan speeds, vanes and swing, IR remote changes and live power / temperature readings
+
+## Known Issues
+  - Compressor Frequency currently reports 0
+  - ZHA support follows the same standard clusters but hasn't been verified on a live Home Assistant ZHA setup yet
+
+## Technical Details
+
+I wanted the heat pump to show up as a normal Zigbee thermostat in stock Zigbee2MQTT and ZHA, without anyone having to install converters or quirks. ESPHome's native Zigbee support doesn't cover climate devices, so this repo carries a patched copy of ESPHome's `zigbee` component. It adds the Thermostat (0x0201) and Fan Control (0x0202) clusters. A small `zigbee_thermostat` component bridges the CN105 climate entity to those clusters in both directions.
+
+- ### Endpoint Map
+  - 1 → Thermostat + Fan Control (climate)
+  - 2 → Compressor Frequency
+  - 3 → Outside Air Temperature
+  - 4 → Input Power
+  - 5 → Energy Usage
+  - 6 → Runtime Hours
+  - 7 → i-See Sensor
+  - 8 → Remote Temperature
+  - 9 → Vane Position ( 0 auto, 1–5 top to bottom, 6 swing )
+  - 10 → Swing Mode ( 0 off, 1 vertical, 2 horizontal, 3 both )
+  - 11 → Horizontal Vane ( 0 far left … 4 far right, 5 split, 6 swing, 7 airflow control )
+  - 12 → Fan Speed ( 0 auto, 1 quiet, 2 low, 3 medium, 4 middle, 5 high )
+  - 13 → Dry Mode
+  - 14 → Fan Only Mode
+- ### Setpoints
+  - The Zigbee side is a dual-setpoint thermostat; the heat pump has a single target
+  - Heat uses the heating setpoint, cool and dry use the cooling setpoint, auto uses the midpoint
+  - Changes made with the IR remote update the setpoint for the current mode
+- ### Fan Mapping
+  - The climate card shows the standard Zigbee fan modes, so Quiet reads as low and Middle reads as high
+  - The Fan Speed control has the exact setting
+- ### Changes to ESPHome's `zigbee` component ( marked `LAGOM PATCH` )
+  - Thermostat and Fan Control clusters, with attribute reporting enabled before registration
+  - Endpoints created in numeric order, so the thermostat is the device's first endpoint
+  - APS binding table raised to 48, as Z2M / ZHA bind about 15 clusters
+  - Steering retry backoff cut to 30 s
+  - NaN readings skipped, as stock Zigbee2MQTT rejects them
+- ### Remote Temperature
+  - Resend at least every 30 minutes, or the unit falls back to its own sensor
+
+## License
+
+The files in `components/zigbee/` are a modified copy of ESPHome's `zigbee` component. ESPHome's C++ runtime is licensed under GPLv3 and its Python code under MIT; those licenses carry over to the modified files. The CN105 component used by this firmware is BSD-2-Clause.
+
+- ## Credits
+
+CN105 protocol and ESPHome climate component:
+- https://github.com/echavet/MitsubishiCN105ESPHome
+- https://github.com/SwiCago/HeatPump
+
+ESPHome and its Zigbee component:
+- https://github.com/esphome/esphome
