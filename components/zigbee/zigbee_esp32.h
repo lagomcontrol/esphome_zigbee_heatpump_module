@@ -118,6 +118,8 @@ class ZigbeeComponent final : public Component {
   std::atomic<bool> joined_ = false;
   std::atomic<bool> join_pending_ = false;
   std::atomic<bool> factory_new_ = false;
+  // LAGOM PATCH: set by factory_reset() (BOOT button), so only a leave we asked for wipes the network keys
+  std::atomic<bool> reset_requested_ = false;
   // Current series of parent link failures, only used with the Zigbee stack lock held
   uint32_t first_link_failure_ms_{0};
   uint32_t last_link_failure_ms_{0};

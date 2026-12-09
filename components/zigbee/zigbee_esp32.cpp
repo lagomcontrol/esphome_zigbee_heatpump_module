@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_check.h"
+#include "esp_system.h"
 #include "zigbee_attribute_esp32.h"
 #include "zigbee_esp32.h"
 #include "esphome/core/application.h"
@@ -52,6 +53,7 @@ uint8_t *get_zcl_string(const char *str, uint8_t max_size, bool use_max_size) {
 
 void ZigbeeComponent::factory_reset() {
   esp_zigbee_lock_acquire(portMAX_DELAY);
+  this->reset_requested_ = true;
   if (this->joined_) {
     // send leave request and trigger EZB_ZDO_SIGNAL_LEAVE
     ezb_bdb_reset_via_local_action();
@@ -141,8 +143,20 @@ bool ZigbeeComponent::app_signal_handler(const ezb_app_signal_t *app_signal) {
     case EZB_ZDO_SIGNAL_LEAVE: {
       const ezb_zdo_signal_leave_params_t *leave_params =
           (const ezb_zdo_signal_leave_params_t *) ezb_app_signal_get_params(app_signal);
+      ESP_LOGW(TAG, "Left the network (%s)",
+               leave_params->leave_type == EZB_ZDO_LEAVE_TYPE_RESET ? "reset" : "rejoin");
       if (leave_params->leave_type == EZB_ZDO_LEAVE_TYPE_RESET) {
-        esp_zigbee_factory_reset();  // triggers a reboot
+        if (global_zigbee->reset_requested_) {
+          ESP_LOGW(TAG, "Leave without rejoin: Zigbee factory reset");
+          vTaskDelay(pdMS_TO_TICKS(200));  // let the main task flush the buffered log lines before the reboot
+          esp_zigbee_factory_reset();      // triggers a reboot
+        }
+        // LAGOM PATCH: a leave we did not ask for (most likely what wiped a module after a long coordinator outage) wiped the network
+        // keys, so the module never came back without re-pairing. Keep the keys and reboot: it rejoins once the
+        // network is back. To really remove a module, hold BOOT for 5 s.
+        ESP_LOGW(TAG, "Unrequested leave: keeping network keys, rebooting to rejoin");
+        vTaskDelay(pdMS_TO_TICKS(200));
+        esp_restart();
       }
       global_zigbee->joined_ = false;
       // For a leave asked for by the network: failures before it must not count after the rejoin
@@ -168,6 +182,12 @@ bool ZigbeeComponent::app_signal_handler(const ezb_app_signal_t *app_signal) {
 
 // Runs on the Zigbee task with the stack lock held
 void ZigbeeComponent::on_parent_link_failure_() {
+#ifdef CONFIG_ZB_ZCZR
+  // LAGOM PATCH: a router has no parent. Upstream's leave-and-rejoin here is for end devices; on a router it makes
+  // the module leave the network on its own while the coordinator is down. Routers keep their network and wait.
+  ESP_LOGD(TAG, "Link failure ignored (router)");
+  return;
+#endif
   const uint32_t now = millis();
   if (this->link_failures_ == 0) {
     // Poll faster for now, so that a lost parent is noticed soon also with a long polling interval

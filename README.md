@@ -57,7 +57,7 @@ Everything works in stock Zigbee2MQTT and ZHA. Out of the box, dry, fan only, fa
 Download the factory image from [Releases](../../releases) and flash it at offset `0x0`:
 
 ```bash
-esptool --chip esp32h2 -p /dev/ttyACM0 -b 921600 write-flash --erase-all 0x0 heatpump_zigbee_factory_1.0.7.bin
+esptool --chip esp32h2 -p /dev/ttyACM0 -b 921600 write-flash --erase-all 0x0 heatpump_zigbee_factory_1.0.8.bin
 ```
 
 `--erase-all` wipes any previous Zigbee network keys, so the module pairs fresh.
@@ -77,6 +77,10 @@ The patched components in `components/` are loaded locally by the YAML. The CN10
 
 To re-pair, hold BOOT for 5 seconds. It leaves the network, clears its Zigbee settings and starts searching again. On the cased module, use a paperclip in the small hole on the front face.
 
+The module only forgets its network when you hold BOOT. If the coordinator goes away (power cut, Zigbee2MQTT down), it keeps its keys and rejoins when the network comes back.
+
+If a module is re-paired and Zigbee2MQTT already knows it, Zigbee2MQTT doesn't set up reporting again, so no state updates come through. Click Reconfigure on the device in Zigbee2MQTT to fix it. After a firmware update, click Interview as well so Zigbee2MQTT picks up the new version.
+
 The device appears as manufacturer `Lagom Control`, model `LC-HP-ZB1`.
 
 ## Tested with
@@ -87,6 +91,7 @@ The device appears as manufacturer `Lagom Control`, model `LC-HP-ZB1`.
 
 ## Known issues
   - Compressor Frequency currently reports 0
+  - Firmware 1.0.7 and older could lose its network keys after a long coordinator outage and needed re-pairing. Fixed in 1.0.8
   - ZHA support follows the same standard clusters but hasn't been verified on a live Home Assistant ZHA setup yet
 
 ## Technical details
@@ -120,6 +125,8 @@ I wanted the heat pump to show up as a normal Zigbee thermostat in stock Zigbee2
   - Endpoints created in numeric order, so the thermostat is the device's first endpoint
   - APS binding table raised to 48, as Z2M / ZHA bind about 15 clusters
   - Steering retry backoff cut to 30 s
+  - Routers ignore parent link failures instead of leaving the network to rejoin (that logic is meant for end devices)
+  - A leave the module did not ask for reboots it and keeps its network keys. Only the BOOT hold wipes them
   - NaN readings skipped, as stock Zigbee2MQTT rejects them
 - ### Remote temperature
   - Resend at least every 30 minutes, or the unit falls back to its own sensor

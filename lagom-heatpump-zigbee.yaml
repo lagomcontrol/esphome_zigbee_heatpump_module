@@ -21,7 +21,7 @@ esphome:
   friendly_name: ${friendly_name}
   project:
     name: lagomcontrol.heatpump_zigbee
-    version: "1.0.7"
+    version: "1.0.8"
   min_version: 2026.11.0
 
 esp32:
