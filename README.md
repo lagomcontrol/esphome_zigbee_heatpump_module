@@ -10,7 +10,7 @@ ESPHome firmware for a Zigbee heat pump module that plugs into the CN105 port of
 The module joins your Zigbee network as a standard thermostat, so stock Zigbee2MQTT and ZHA set it up on their own. One generic image runs on every unit, and there is nothing to configure per site.
 
 Buy the module ready to plug in:
-https://lagomcontrol.com.au/product/heat-pump-module/
+https://lagomcontrol.com.au/product/heat-pump-module-cn105/
 
 There's also a [WiFi version](https://github.com/lagomcontrol/esphome_wifi_heatpump_module).
 
