@@ -21,6 +21,7 @@ once it's accepted a future Zigbee2MQTT release will include it and this convert
 What changes:
 - Climate card: off, heat, cool, auto, dry and fan only, with one target temperature (16 to 31 °C, 0.5 steps)
   picked by mode. Fan modes auto, quiet, low, medium, middle and high. Swing off, vertical, horizontal and both.
+- Night mode: an on/off switch for the unit's own night mode (firmware 1.1.1 or newer, units that have it).
 - Vanes: vertical and horizontal vane positions as named dropdowns instead of numbers.
 - Sensors: compressor frequency, outdoor temperature, input power, energy, runtime and the i-See sensor.
 - Room temperature: a writable value fed to the unit (0 = use the unit's own sensor). Resend it at least every

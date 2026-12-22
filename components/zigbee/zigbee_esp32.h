@@ -60,6 +60,15 @@ class ZigbeeComponent final : public Component {
   void factory_reset();
   void report();
 
+  // LAGOM PATCH: OTA Upgrade client, used by zigbee_ota. Call before setup(); the handler gets an
+  // ezb_zcl_ota_upgrade_client_progress_message_t on the Zigbee task.
+  using OtaHandler = void (*)(void *message);
+  void set_ota_client(uint8_t endpoint, uint16_t manufacturer_code, uint16_t image_type, uint32_t file_version,
+                      OtaHandler handler) {
+    this->ota_ = {handler, file_version, manufacturer_code, image_type, endpoint};
+  }
+  void handle_ota_progress(void *message);
+
   template<typename F> void add_on_join_callback(F &&cb) { this->join_cb_.add(std::forward<F>(cb)); }
   template<typename F> void add_on_start_callback(F &&cb) { this->start_cb_.add(std::forward<F>(cb)); }
 
@@ -120,6 +129,15 @@ class ZigbeeComponent final : public Component {
   std::atomic<bool> factory_new_ = false;
   // LAGOM PATCH: set by factory_reset() (BOOT button), so only a leave we asked for wipes the network keys
   std::atomic<bool> reset_requested_ = false;
+  // LAGOM PATCH: OTA Upgrade client settings, unused when handler is null
+  struct {
+    OtaHandler handler;
+    uint32_t file_version;
+    uint16_t manufacturer_code;
+    uint16_t image_type;
+    uint8_t endpoint;
+  } ota_{};
+  bool add_ota_cluster_();
   // Current series of parent link failures, only used with the Zigbee stack lock held
   uint32_t first_link_failure_ms_{0};
   uint32_t last_link_failure_ms_{0};

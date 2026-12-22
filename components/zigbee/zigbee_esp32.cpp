@@ -14,6 +14,7 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 #include "zigbee_helpers_esp32.h"
+#include "ezbee/zcl/cluster/ota_upgrade.h"  // LAGOM PATCH
 #ifdef USE_WIFI
 #include "esp_coexist.h"
 #endif
@@ -314,6 +315,15 @@ static void zb_action_handler(ezb_zcl_core_action_callback_id_t callback_id, voi
     case EZB_ZCL_CORE_SET_ATTR_VALUE_CB_ID:
       zb_attribute_handler((ezb_zcl_set_attr_value_message_t *) message);
       break;
+    // LAGOM PATCH: OTA Upgrade client
+    case EZB_ZCL_CORE_OTA_UPGRADE_CLIENT_PROGRESS_CB_ID:
+      global_zigbee->handle_ota_progress(message);
+      break;
+    case EZB_ZCL_CORE_OTA_UPGRADE_QUERY_NEXT_IMAGE_RSP_CB_ID: {
+      auto *rsp = (ezb_zcl_ota_upgrade_query_next_image_rsp_message_t *) message;
+      ESP_LOGD(TAG, "OTA query response: status 0x%02x", rsp->in.image.status);
+      rsp->out.result = EZB_ZCL_STATUS_SUCCESS;
+    } break;
     case EZB_ZCL_CORE_DEFAULT_RSP_CB_ID: {
 #ifdef ESPHOME_LOG_HAS_VERBOSE
       ezb_zcl_cmd_default_rsp_message_t *default_rsp = (ezb_zcl_cmd_default_rsp_message_t *) message;
@@ -403,7 +413,40 @@ void ZigbeeComponent::update_basic_cluster_(ezb_af_ep_desc_t ep_desc) {
                                       this->basic_cluster_data_.sw_build_id);
 }
 
+// LAGOM PATCH
+void ZigbeeComponent::handle_ota_progress(void *message) {
+  if (this->ota_.handler != nullptr) {
+    this->ota_.handler(message);
+  } else {
+    ((ezb_zcl_ota_upgrade_client_progress_message_t *) message)->out.result = EZB_ZCL_STATUS_ABORT;
+  }
+}
+
+// LAGOM PATCH
+bool ZigbeeComponent::add_ota_cluster_() {
+  ezb_af_ep_desc_t ep_desc = ezb_af_device_get_endpoint_desc(this->dev_desc_, this->ota_.endpoint);
+  if (ep_desc == NULL) {
+    return false;
+  }
+  ezb_zcl_ota_upgrade_cluster_client_config_t cfg = {
+      .upgrade_server_id = EZB_ZCL_OTA_UPGRADE_UPGRADE_SERVER_ID_DEFAULT_VALUE,
+      .file_offset = 0,
+      .image_upgrade_status = EZB_ZCL_OTA_UPGRADE_IMAGE_UPGRADE_STATUS_DEFAULT_VALUE,
+      .manufacturer_id = this->ota_.manufacturer_code,
+      .image_type_id = this->ota_.image_type,
+  };
+  ezb_zcl_cluster_desc_t cluster_desc = ezb_zcl_ota_upgrade_create_cluster_desc(&cfg, EZB_ZCL_CLUSTER_CLIENT);
+  return cluster_desc != NULL &&
+         ezb_zcl_ota_upgrade_cluster_desc_add_attr(cluster_desc, EZB_ZCL_ATTR_OTA_UPGRADE_CURRENT_FILE_VERSION_ID,
+                                                   &this->ota_.file_version) == EZB_ERR_NONE &&
+         ezb_af_endpoint_add_cluster_desc(ep_desc, cluster_desc) == EZB_ERR_NONE;
+}
+
 bool ZigbeeComponent::register_device() {
+  // LAGOM PATCH: a module without OTA still works, so only log a failure
+  if (this->ota_.handler != nullptr && !this->add_ota_cluster_()) {
+    ESP_LOGE(TAG, "Could not add the OTA cluster");
+  }
   if (ezb_af_device_desc_register(this->dev_desc_) != EZB_ERR_NONE) {
     ESP_LOGE(TAG, "Could not register the endpoint list");
     this->mark_failed();
@@ -513,7 +556,8 @@ void ZigbeeComponent::setup() {
   ezb_af_set_node_power_desc(&desc);
 
   // Start the Zigbee task with priority 1 to ensure main loop can still run even if Zigbee is busy
-  xTaskCreate(ezb_task, "Zigbee_main", 4096, NULL, 1, NULL);
+  // LAGOM PATCH: 6144 instead of 4096, the OTA image check runs on this task
+  xTaskCreate(ezb_task, "Zigbee_main", 6144, NULL, 1, NULL);
   this->disable_loop();  // loop is only needed for processing events, so disable until we join a network
 }
 

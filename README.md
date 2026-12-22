@@ -19,6 +19,7 @@ This project is an ESPHome based Zigbee module for Mitsubishi Electric heat pump
   - Fan modes on the standard climate card, plus an exact fan speed control
   - Dry and Fan Only modes
   - Vane, swing and horizontal vane control
+  - Firmware updates over Zigbee
   - Live power, energy, outdoor temperature, compressor frequency and runtime
   - Remote room temperature input, so a better-placed sensor can drive the unit
   - Full bidirectional sync: changes from the IR remote report straight back to your smart home
@@ -47,6 +48,7 @@ This project is an ESPHome based Zigbee module for Mitsubishi Electric heat pump
   - Vertical Vane Position, Swing Mode, Horizontal Vane
   - Fan Speed (auto, quiet, low, medium, middle, high)
   - Dry Mode and Fan Only Mode switches
+  - Night Mode switch, on units that have it
 
 ## Optional extras
 
@@ -57,10 +59,10 @@ Everything works in stock Zigbee2MQTT and ZHA. Out of the box, dry, fan only, fa
 Download the factory image from [Releases](../../releases) and flash it at offset `0x0`:
 
 ```bash
-esptool --chip esp32h2 -p /dev/ttyACM0 -b 921600 write-flash --erase-all 0x0 heatpump_zigbee_factory_1.0.8.bin
+esptool --chip esp32h2 -p /dev/ttyACM0 -b 921600 write-flash --erase-all 0x0 heatpump_zigbee_factory_1.1.1.bin
 ```
 
-`--erase-all` wipes any previous Zigbee network keys, so the module pairs fresh.
+`--erase-all` wipes any previous Zigbee network keys, so the module pairs fresh. Leave it out to update a paired module and keep it on its network.
 
 To build it yourself, use ESPHome 2026.11.1 or newer:
 
@@ -69,6 +71,21 @@ esphome compile lagom-heatpump-zigbee.yaml
 ```
 
 The patched components in `components/` are loaded locally by the YAML. The CN105 component is pulled from GitHub at a pinned commit.
+
+## Updating over Zigbee
+
+Firmware 1.1.0 and newer can be updated from Zigbee2MQTT. Modules on 1.0.x need one USB flash first (see Flashing), then an Interview in Zigbee2MQTT.
+
+Add this to Zigbee2MQTT's `configuration.yaml` once and restart it:
+
+```yaml
+ota:
+  zigbee_ota_override_index_location: https://github.com/lagomcontrol/esphome_zigbee_heatpump_module/releases/latest/download/index.json
+```
+
+New versions then show up on Zigbee2MQTT's OTA page. The module asks for updates once a day, or click Check. At Zigbee2MQTT's default speed an update takes about an hour, and the heat pump keeps working while it downloads.
+
+The module checks the whole image before switching to it. If the new firmware doesn't stay up and on the network for a minute, the module goes back to the previous version the next time it restarts.
 
 ## Pairing
 
@@ -91,6 +108,7 @@ The device appears as manufacturer `Lagom Control`, model `LC-HP-ZB1`.
 
 ## Known issues
   - Compressor Frequency currently reports 0
+  - Night Mode is new in 1.1.1 and has not been verified on a real heat pump yet. On units without a night mode the switch does nothing
   - Firmware 1.0.7 and older could lose its network keys after a long coordinator outage and needed re-pairing. Fixed in 1.0.8
   - ZHA support follows the same standard clusters but hasn't been verified on a live Home Assistant ZHA setup yet
 
@@ -113,6 +131,7 @@ I wanted the heat pump to show up as a normal Zigbee thermostat in stock Zigbee2
   - 12 → Fan Speed (0 auto, 1 quiet, 2 low, 3 medium, 4 middle, 5 high)
   - 13 → Dry Mode
   - 14 → Fan Only Mode
+  - 15 → Night Mode
 - ### Setpoints
   - The Zigbee side is a dual-setpoint thermostat; the heat pump has a single target
   - Heat uses the heating setpoint, cool and dry use the cooling setpoint, auto uses the midpoint
@@ -128,6 +147,7 @@ I wanted the heat pump to show up as a normal Zigbee thermostat in stock Zigbee2
   - Routers ignore parent link failures instead of leaving the network to rejoin (that logic is meant for end devices)
   - A leave the module did not ask for reboots it and keeps its network keys. Only the BOOT hold wipes them
   - NaN readings skipped, as stock Zigbee2MQTT rejects them
+  - OTA Upgrade client cluster, used by `components/zigbee_ota`
 - ### Remote temperature
   - Resend at least every 30 minutes, or the unit falls back to its own sensor
 
