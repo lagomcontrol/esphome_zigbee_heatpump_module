@@ -32,6 +32,7 @@ class ZigbeeOta : public Component {
   bool receive_(uint32_t file_offset, const uint8_t *data, size_t len);
   bool verify_();
   void query_();
+  void daily_query_();
   void abort_();
 
   zigbee::ZigbeeComponent *zigbee_{nullptr};

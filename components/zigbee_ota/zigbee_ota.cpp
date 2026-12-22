@@ -43,8 +43,7 @@ void ZigbeeOta::setup() {
     this->pending_verify_ = state == ESP_OTA_IMG_PENDING_VERIFY;
   }
 
-  this->set_timeout(FIRST_QUERY_MIN_MS + random_uint32() % FIRST_QUERY_JITTER_MS, [this]() { this->query_(); });
-  this->set_interval(QUERY_INTERVAL_MS, [this]() { this->query_(); });
+  this->set_timeout(FIRST_QUERY_MIN_MS + random_uint32() % FIRST_QUERY_JITTER_MS, [this]() { this->daily_query_(); });
 }
 
 void ZigbeeOta::loop() {
@@ -61,6 +60,12 @@ void ZigbeeOta::loop() {
       ESP_LOGE(TAG, "Could not confirm the new firmware");
     }
   }
+}
+
+// Not set_interval(): ESPHome runs the first interval within seconds of boot, which defeats the random delay
+void ZigbeeOta::daily_query_() {
+  this->query_();
+  this->set_timeout(QUERY_INTERVAL_MS, [this]() { this->daily_query_(); });
 }
 
 // Asks the coordinator for a newer image. Z2M answers "none" and flags the update in its UI, unless the user has

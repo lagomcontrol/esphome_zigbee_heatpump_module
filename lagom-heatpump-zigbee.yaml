@@ -13,7 +13,7 @@ substitutions:
   hp_tx_pin: GPIO24
   hp_rx_pin: GPIO23
   boot_button_pin: GPIO9
-  version: "1.1.1"
+  version: "1.1.2"
   min_temp: "16"
   max_temp: "31"
 
@@ -134,11 +134,6 @@ climate:
     runtime_hours_sensor:
       name: Runtime Hours
       endpoint: 6
-    # The unit's own night mode (packet 0x42/0x08). Not every model has it; see README.
-    night_mode_switch:
-      id: night_sw
-      name: Night Mode
-      endpoint: 15
 
 zigbee_thermostat:
   id: zb_thermo

@@ -8,7 +8,7 @@
 //
 // Firmware endpoints: 1 thermostat (+ fan control), 2 compressor Hz, 3 outdoor temp, 4 input power,
 // 5 energy, 6 runtime, 7 i-see, 8 remote temperature, 9 vertical vane, 10 swing mode,
-// 11 horizontal vane, 12 fan speed, 13 dry switch, 14 fan-only switch, 15 night mode (firmware >= 1.1.0).
+// 11 horizontal vane, 12 fan speed, 13 dry switch, 14 fan-only switch.
 import * as m from 'zigbee-herdsman-converters/lib/modernExtend';
 import * as fz from 'zigbee-herdsman-converters/converters/fromZigbee';
 import * as tz from 'zigbee-herdsman-converters/converters/toZigbee';
@@ -23,7 +23,6 @@ const FAN = ['auto', 'quiet', 'low', 'medium', 'middle', 'high']; // EP12 presen
 const SWING = ['off', 'vertical', 'horizontal', 'both']; // EP10
 const VANE_V = ['auto', 'highest', 'high', 'middle', 'low', 'lowest', 'swing']; // EP9
 const VANE_H = ['far_left', 'left', 'center', 'right', 'far_right', 'split', 'swing', 'airflow_control']; // EP11
-const NIGHT_EP = 15; // binary output, firmware >= 1.1.0 only
 const OUTPUTS = {9: ['vane_vertical', VANE_V], 10: ['swing_mode', SWING], 11: ['vane_horizontal', VANE_H], 12: ['fan_mode', FAN]};
 
 // The unit has one target. The firmware keeps a heating and a cooling setpoint (standard ZCL) and parks the
@@ -64,14 +63,6 @@ const fzLagom = {
             if (!o || msg.data.presentValue === undefined) return;
             const label = o[1][Math.round(msg.data.presentValue)];
             if (label !== undefined) return {[o[0]]: label};
-        },
-    },
-    night: {
-        cluster: 'genBinaryOutput',
-        type: ['attributeReport', 'readResponse'],
-        convert: (model, msg) => {
-            if (msg.endpoint.ID !== NIGHT_EP || msg.data.presentValue === undefined) return;
-            return {night_mode: msg.data.presentValue ? 'ON' : 'OFF'};
         },
     },
 };
@@ -120,20 +111,6 @@ const tzLagom = {
             await meta.device.getEndpoint(id).read('genAnalogOutput', ['presentValue']);
         },
     },
-    night: {
-        key: ['night_mode'],
-        convertSet: async (entity, key, value, meta) => {
-            const ep = meta.device.getEndpoint(NIGHT_EP);
-            if (!ep) throw new Error('Night mode needs module firmware 1.1.0 or later (re-interview after updating)');
-            const v = String(value).toUpperCase();
-            if (v !== 'ON' && v !== 'OFF') throw new Error('night_mode must be ON or OFF');
-            await ep.write('genBinaryOutput', {presentValue: v === 'ON' ? 1 : 0});
-            return {state: {night_mode: v}};
-        },
-        convertGet: async (entity, key, meta) => {
-            await meta.device.getEndpoint(NIGHT_EP)?.read('genBinaryOutput', ['presentValue']);
-        },
-    },
 };
 
 const analogIn = (name, endpoint, unit, description, precision = 1, change = 1) =>
@@ -155,8 +132,8 @@ export default {
     vendor: 'Lagom Control',
     description: 'Heat pump module (Mitsubishi CN105)',
     ota: true, // firmware >= 1.1.0
-    fromZigbee: [fz.thermostat, fzLagom.target, fzLagom.outputs, fzLagom.night],
-    toZigbee: [tz.thermostat_system_mode, tz.thermostat_local_temperature, tz.thermostat_running_state, tzLagom.target, tzLagom.outputs, tzLagom.night],
+    fromZigbee: [fz.thermostat, fzLagom.target, fzLagom.outputs],
+    toZigbee: [tz.thermostat_system_mode, tz.thermostat_local_temperature, tz.thermostat_running_state, tzLagom.target, tzLagom.outputs],
     exposes: [
         e
             .climate()
@@ -168,7 +145,6 @@ export default {
             .withSwingMode(SWING),
         e.enum('vane_vertical', ea.ALL, VANE_V).withDescription('Vertical vane position'),
         e.enum('vane_horizontal', ea.ALL, VANE_H).withDescription('Horizontal vane position'),
-        e.binary('night_mode', ea.ALL, 'ON', 'OFF').withDescription("The unit's night mode (firmware 1.1.0+, models that support it)"),
     ],
     configure: async (device, coordinatorEndpoint) => {
         const ep1 = device.getEndpoint(1);
@@ -187,14 +163,6 @@ export default {
                 {attribute: 'presentValue', minimumReportInterval: 0, maximumReportInterval: 3600, reportableChange: 1},
             ]);
             await ep.read('genAnalogOutput', ['presentValue']);
-        }
-        const night = device.getEndpoint(NIGHT_EP);
-        if (night) {
-            await night.bind('genBinaryOutput', coordinatorEndpoint);
-            await night.configureReporting('genBinaryOutput', [
-                {attribute: 'presentValue', minimumReportInterval: 0, maximumReportInterval: 3600, reportableChange: 0},
-            ]);
-            await night.read('genBinaryOutput', ['presentValue']);
         }
         await ep1.read('hvacThermostat', ['localTemp', 'occupiedHeatingSetpoint', 'occupiedCoolingSetpoint', 'systemMode', 'runningState']);
     },
