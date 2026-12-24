@@ -64,6 +64,21 @@ void ZigbeeComponent::factory_reset() {
   esp_zigbee_lock_release();
 }
 
+// LAGOM PATCH: go on the network only once the lifetime totals hold a real value (restored from flash, or the heat
+// pump's first answer), so a coordinator that reads straight after a restart never sees 0. Gives up after 30 s, for a
+// module that is not plugged into a heat pump.
+void ZigbeeComponent::start_when_ready_() {
+  if (millis() < 30000) {
+    for (const auto &[_, attribute] : this->attributes_) {
+      if (attribute->waiting_for_value()) {
+        this->set_timeout(COMMISSIONING_RETRY_TIMEOUT_ID, 250, [this]() { this->start_when_ready_(); });
+        return;
+      }
+    }
+  }
+  ZigbeeComponent::esp_zigbee_alarm_bdb_commissioning(EZB_BDB_MODE_INITIALIZATION);
+}
+
 void ZigbeeComponent::report() {
   for (const auto &[_, attribute] : this->attributes_) {
     attribute->report();
@@ -90,7 +105,8 @@ bool ZigbeeComponent::app_signal_handler(const ezb_app_signal_t *app_signal) {
       ESP_LOGD(TAG, "Zigbee stack initialized");
       global_zigbee->started_ = true;
       global_zigbee->enable_loop_soon_any_context();
-      ezb_bdb_start_top_level_commissioning(EZB_BDB_MODE_INITIALIZATION);
+      // LAGOM PATCH: was ezb_bdb_start_top_level_commissioning(EZB_BDB_MODE_INITIALIZATION) right here
+      global_zigbee->set_timeout(COMMISSIONING_RETRY_TIMEOUT_ID, 100, []() { global_zigbee->start_when_ready_(); });
       break;
     case EZB_BDB_SIGNAL_DEVICE_FIRST_START:
     case EZB_BDB_SIGNAL_DEVICE_REBOOT: {

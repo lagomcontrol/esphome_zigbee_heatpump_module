@@ -113,7 +113,7 @@ const tzLagom = {
     },
 };
 
-const analogIn = (name, endpoint, unit, description, precision = 1, change = 1) =>
+const analogIn = (name, endpoint, unit, description, precision = 1, change = 1, label = undefined) =>
     m.numeric({
         name,
         cluster: 'genAnalogInput',
@@ -124,6 +124,7 @@ const analogIn = (name, endpoint, unit, description, precision = 1, change = 1) 
         access: 'STATE_GET',
         reporting: {min: '10_SECONDS', max: '5_MINUTES', change},
         description,
+        ...(label && {label, homeassistant: {name: label}}),
     });
 
 export default {
@@ -174,7 +175,7 @@ export default {
         analogIn('frequency', 'compressor', 'Hz', 'Compressor frequency', 0, 1),
         analogIn('temperature', 'outdoor', '°C', 'Outdoor unit air temperature', 1, 0.5),
         analogIn('power', 'input', 'W', 'Input power', 0, 10),
-        analogIn('energy', 'total', 'kWh', 'Energy used', 2, 0.01),
+        analogIn('energy', 'total', 'kWh', 'Lifetime energy used by the heat pump (keeps counting up, like an odometer)', 2, 0.01, 'Lifetime energy'),
         analogIn('runtime', 'hours', 'h', 'Compressor runtime', 1, 0.1),
         m.binary({
             name: 'isee',

@@ -122,6 +122,7 @@ class ZigbeeComponent final : public Component {
   //     preserving the SPSC contract on the pool's internal free list
   esphome::EventPool<ZBEvent, MAX_ZB_QUEUE_SIZE - 1> zb_event_pool_;
   LazyCallbackManager<void()> start_cb_{};
+  void start_when_ready_();  // LAGOM PATCH
   bool start_reported_{false};
   std::atomic<bool> started_ = false;
   std::atomic<bool> joined_ = false;

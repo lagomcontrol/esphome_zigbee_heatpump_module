@@ -19,7 +19,7 @@ What you get:
 - Climate card: off, heat, cool, auto, dry and fan only, with one target temperature (16 to 31 °C, 0.5 steps)
   picked by mode. Fan modes auto, quiet, low, medium, middle and high. Swing off, vertical, horizontal and both.
 - Vanes: vertical and horizontal positions as dropdowns with names, so you don't have to remember the numbers.
-- Sensors: compressor frequency, outdoor temperature, input power, energy, runtime and the i-See sensor.
+- Sensors: compressor frequency, outdoor temperature, input power, lifetime energy, runtime and the i-See sensor.
 - Room temperature: a number you can send to the unit (0 = use its own sensor). Send it at least every 30 minutes, or
   the unit goes back to its own sensor.
 

@@ -7,6 +7,7 @@
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/defines.h"
+#include "esphome/core/preferences.h"
 
 #ifdef USE_ESP32
 #ifdef USE_ZIGBEE
@@ -48,11 +49,23 @@ class ZigbeeAttribute final : public Component {
         attr_type_(attr_type),
         max_size_(max_size),
         scale_(scale) {}
+  void setup() override;
   void loop() override;
   template<typename T> void add_attr(T value);
   template<typename T> void set_attr(const T &value);
   uint8_t attr_type() { return attr_type_; }
   void set_report(ZigbeeReportT report);
+  // LAGOM PATCH: send reports to the coordinator without needing its bindings / Configure Reporting.
+  // Changes go out at most every min_ms, an unchanged value every max_ms. Nothing is sent before a first reading.
+  void set_self_report(uint32_t min_ms, uint32_t max_ms);
+  // LAGOM PATCH: for lifetime totals (SINGLE attributes only). Keeps the last value in flash, saved each time it has
+  // moved by at least step, and restores it at boot. Otherwise a coordinator that reads before the heat pump has
+  // answered gets 0, and Home Assistant counts the jump back up as usage. Zero readings are ignored.
+  void set_persist(float step);
+  // True while a lifetime total has no real value in the stack yet
+  bool waiting_for_value() const {
+    return this->persist_step_ > 0 && (this->persist_saved_ <= 0 || this->set_attr_requested_);
+  }
   void report();
 
   template<typename F> void add_on_value_callback(F &&callback) { on_value_callback_.add(std::forward<F>(callback)); }
@@ -80,6 +93,9 @@ class ZigbeeAttribute final : public Component {
  protected:
   void set_attr_();
   void report_(bool has_lock);
+  ezb_err_t send_report_cmd_();  // stack lock must be held
+  void self_report_();
+  bool persist_(float value);  // false: ignore this reading
   ZigbeeComponent *zb_;
   uint8_t endpoint_id_;
   uint16_t cluster_id_;
@@ -92,6 +108,13 @@ class ZigbeeAttribute final : public Component {
   bool set_attr_requested_{false};
   bool report_requested_{false};
   bool force_report_{false};
+  bool self_has_value_{false};
+  bool self_changed_{false};
+  uint32_t self_max_ms_{0};
+  uint32_t self_last_ms_{0};
+  float persist_step_{0};
+  float persist_saved_{0};
+  ESPPreferenceObject persist_pref_{};
   LazyCallbackManager<void(ezb_zcl_attribute_t attribute)> on_value_callback_{};
   template<typename T> T scale_value_(float value);
   template<typename T> T invalid_value_();
@@ -107,6 +130,10 @@ template<typename T> void ZigbeeAttribute::add_attr(T value) {
 }
 
 template<typename T> void ZigbeeAttribute::set_attr(const T &value) {
+  if (!this->self_has_value_ || *static_cast<T *>(this->value_p_) != value) {
+    this->self_changed_ = true;
+  }
+  this->self_has_value_ = true;
   *static_cast<T *>(this->value_p_) = value;
   this->set_attr_requested_ = true;
   this->enable_loop();
@@ -151,7 +178,12 @@ template<typename T> void ZigbeeAttribute::connect(sensor::Sensor *sensor) {
     // sensor with no reading (heat pump not connected yet) keeps its last value instead of reporting NaN.
     if (std::is_floating_point_v<T> && std::isnan(value))
       return;
-    this->set_attr(this->scale_value_<T>(value));
+    const T scaled = this->scale_value_<T>(value);
+    if constexpr (std::is_same_v<T, float>) {
+      if (!this->persist_(scaled))
+        return;
+    }
+    this->set_attr(scaled);
   });
 }
 template<typename T, typename F> void ZigbeeAttribute::connect(sensor::Sensor *sensor, F &&f) {

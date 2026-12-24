@@ -36,7 +36,7 @@ It works in plain Zigbee2MQTT and ZHA, but dry, fan only, fan speed and swing sh
 Download the factory image from [Releases](../../releases) and flash it at offset `0x0`:
 
 ```bash
-esptool --chip esp32h2 -p /dev/ttyACM0 -b 921600 write-flash --erase-all 0x0 heatpump_zigbee_factory_1.1.2.bin
+esptool --chip esp32h2 -p /dev/ttyACM0 -b 921600 write-flash --erase-all 0x0 heatpump_zigbee_factory_1.1.4.bin
 ```
 
 `--erase-all` wipes any old Zigbee network keys, so the module pairs fresh. Leave it out if you're updating a paired module and want it to stay on its network.
@@ -73,7 +73,7 @@ To pair it again, hold BOOT for 5 seconds. It leaves the network, clears its Zig
 
 Holding BOOT is the only thing that makes it forget its network. If your coordinator goes down for a while, the module rejoins when it's back.
 
-If you pair a module again and Zigbee2MQTT already knows it, the readings can stop updating, because Zigbee2MQTT doesn't set up reporting a second time. Click Reconfigure on the device to fix it. After a firmware update, click Interview too so Zigbee2MQTT picks up the new version.
+If you pair a module again and Zigbee2MQTT already knows it, the readings can stop updating, because Zigbee2MQTT doesn't set up reporting a second time. Click Reconfigure on the device to fix it. From 1.1.4 the module sends power, energy, runtime, outside temperature and compressor frequency on its own, so those keep updating either way. After a firmware update, click Interview too so Zigbee2MQTT picks up the new version.
 
 It shows up as manufacturer `Lagom Control`, model `LC-HP-ZB1`.
 
@@ -84,6 +84,7 @@ ZHA is less certain. The quirk loads and passes validation against zha 2.5.1, bu
 
 ## Known issues
 - Compressor Frequency reads 0 on our unit
+- On 1.1.2 and older, energy could read 0 for a few seconds after the module restarted, and Home Assistant counted the jump back up as usage. That's fixed in 1.1.4. You can correct old spikes in Home Assistant under Developer Tools > Statistics
 - Firmware 1.0.7 and older could lose its network keys after a long coordinator outage and had to be paired again. That's fixed in 1.0.8
 
 ## Technical details
@@ -98,7 +99,7 @@ I wanted the heat pump to show up as a normal Zigbee thermostat in Zigbee2MQTT a
 | 2 | Compressor Frequency (Hz) |
 | 3 | Outside Air Temperature (°C) |
 | 4 | Input Power (W) |
-| 5 | Energy Usage (kWh) |
+| 5 | Energy Usage (kWh), the lifetime total from the heat pump |
 | 6 | Runtime Hours |
 | 7 | i-See Sensor |
 | 8 | Remote Temperature |

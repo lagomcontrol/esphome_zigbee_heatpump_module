@@ -13,7 +13,7 @@ substitutions:
   hp_tx_pin: GPIO24
   hp_rx_pin: GPIO23
   boot_button_pin: GPIO9
-  version: "1.1.2"
+  version: "1.1.4"
   min_temp: "16"
   max_temp: "31"
 

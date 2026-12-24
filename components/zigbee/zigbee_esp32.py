@@ -357,6 +357,11 @@ async def _zigbee_add_sdkconfigs(config: ConfigType) -> None:
         add_idf_sdkconfig_option("CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE", 4096)
 
 
+# LAGOM PATCH: endpoints with lifetime totals, and how far they move before being saved to flash.
+# 5 = energy (kWh, counts in 0.1 steps), 6 = runtime (h, moves every minute, so saved hourly to spare the flash).
+PERSIST_STEP = {5: 0.05, 6: 1.0}
+
+
 async def attributes_to_code(
     var: cg.Pvariable, ep_num: int, cl: dict[str, Any]
 ) -> None:
@@ -390,6 +395,12 @@ async def attributes_to_code(
         cg.add(attr_var.add_attr(template_arg, attr[CONF_VALUE]))
         if CONF_REPORT in attr:
             cg.add(attr_var.set_report(attr[CONF_REPORT]))
+        # LAGOM PATCH: analog sensors report on their own (10 s min, 5 min max), so readings stay live even when
+        # the coordinator's Configure step failed or never ran.
+        if cl[CONF_ID] == "ANALOG_INPUT":
+            cg.add(attr_var.set_self_report(10_000, 300_000))
+            if (step := PERSIST_STEP.get(ep_num)) is not None:
+                cg.add(attr_var.set_persist(step))
 
 
 async def esp32_to_code(config: ConfigType) -> "MockObj":
