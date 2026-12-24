@@ -73,7 +73,7 @@ To pair it again, hold BOOT for 5 seconds. It leaves the network, clears its Zig
 
 Holding BOOT is the only thing that makes it forget its network. If your coordinator goes down for a while, the module rejoins when it's back.
 
-If you pair a module again and Zigbee2MQTT already knows it, the readings can stop updating, because Zigbee2MQTT doesn't set up reporting a second time. Click Reconfigure on the device to fix it. From 1.1.4 the module sends power, energy, runtime, outside temperature and compressor frequency on its own, so those keep updating either way. After a firmware update, click Interview too so Zigbee2MQTT picks up the new version.
+If you pair a module again and Zigbee2MQTT already knows it, the readings can stop updating, because Zigbee2MQTT doesn't set up reporting a second time. Click Reconfigure on the device to fix it. From 1.1.4 the module sends power, energy, runtime and outside temperature on its own, so those keep updating either way. After a firmware update, click Interview too so Zigbee2MQTT picks up the new version.
 
 It shows up as manufacturer `Lagom Control`, model `LC-HP-ZB1`.
 
