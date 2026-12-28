@@ -57,8 +57,10 @@ Add this to Zigbee2MQTT's `configuration.yaml` once and restart it:
 
 ```yaml
 ota:
-  zigbee_ota_override_index_location: https://github.com/lagomcontrol/esphome_zigbee_heatpump_module/releases/latest/download/index.json
+  zigbee_ota_override_index_location: https://raw.githubusercontent.com/lagomcontrol/zigbee-ota/main/index.json
 ```
+
+This address covers all our Zigbee modules. If you set up updates with the older address from this repo's releases, that still works and you don't need to change it.
 
 New versions then show up on Zigbee2MQTT's OTA page. The module checks once a day, or you can click Check. An update takes about an hour at Zigbee2MQTT's default speed, and the heat pump keeps running while it downloads.
 
